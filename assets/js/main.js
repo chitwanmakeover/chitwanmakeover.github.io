@@ -572,6 +572,56 @@
   if (fine) document.addEventListener('mouseout', e => { if (!e.relatedTarget && e.clientY <= 0 && Date.now() - t0 > 12000) showModal(); });
   else setTimeout(() => { if (scrollY > document.documentElement.scrollHeight * .3) showModal(); }, 55000);
 
+  /* ---------------- analytics (GA4 + Microsoft Clarity) ---------------- */
+  const AN = window.CM_ANALYTICS || {};
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+  if (AN.ga) {
+    const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + AN.ga; document.head.appendChild(g);
+    gtag('js', new Date()); gtag('config', AN.ga);
+  }
+  if (AN.clarity) {
+    (function (c, l, a, r, i, t, y) { c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments); }; t = l.createElement(r); t.async = 1; t.src = 'https://www.clarity.ms/tag/' + i; y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y); })(window, document, 'clarity', 'script', AN.clarity);
+  }
+  const track = (name, params = {}) => {
+    try { if (AN.ga) gtag('event', name, params); } catch (e) {}
+    try { if (AN.clarity && window.clarity) { window.clarity('event', name); } } catch (e) {}
+  };
+  window.cmTrack = track;
+  const where = el => { const s = el.closest('section[id], header, footer, .fab, .mbar, .mmenu, .modal'); return s ? (s.id || s.className.split(' ')[0] || s.tagName.toLowerCase()) : 'page'; };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a, button, .door');
+    if (!a) return;
+    const href = a.getAttribute && (a.getAttribute('href') || '');
+    const loc = where(a);
+    if (a.classList.contains('door')) return track('door_open', { door: (a.dataset.target || '').replace('#', '') });
+    if (a.classList.contains('ask')) return track('price_whatsapp_click', { event_type: a.dataset.ev || '', location: loc });
+    if (href.startsWith('https://wa.me/916378884929')) return track('graphlay_click', { location: loc });
+    if (href.startsWith('https://wa.me/')) return track('whatsapp_click', { location: loc });
+    if (href.startsWith('tel:')) return track('call_click', { location: loc });
+    if (href.includes('instagram.com')) return track('instagram_click', { location: loc });
+    if (href.includes('google.com/maps')) return track('directions_click', { location: loc });
+    if (a.closest('.tabs')) return track('price_tab', { group: a.closest('.tabs').dataset.group, type: a.textContent.trim() });
+    if (a.classList.contains('sound')) return track('reel_sound', { reel: (a.parentNode.querySelector('video') || {}).dataset ? a.parentNode.querySelector('video').dataset.src : '' });
+    if (a.id === 'moreBtn') return track('portfolio_more');
+    if (a.closest('#filters')) return track('portfolio_filter', { filter: a.dataset.f });
+    if (a.classList.contains('navi-tick')) return track('navigator_click', { section: a.dataset.label });
+    if (a.closest('.acc-q') || a.classList.contains('acc-q')) return track(a.closest('#lessons') ? 'lesson_open' : 'faq_open', { item: a.textContent.trim().slice(0, 60) });
+  }, true);
+  $('#cord').addEventListener('click', () => track('theme_toggle', { theme: root.dataset.theme === 'dark' ? 'light' : 'dark' }), true);
+  $('#leadForm').addEventListener('submit', e => { const f = e.target; if (f.name.value.trim()) track('generate_lead', { form: 'booking', event_type: f.event.value, makeup_type: f.look.value, city: f.city.value.trim() ? 'given' : 'blank' }); }, true);
+  $('#quickForm').addEventListener('submit', () => { if ($('#qName').value.trim()) track('generate_lead', { form: 'exit_popup' }); }, true);
+  const mObs = new MutationObserver(() => { if (modal.classList.contains('on')) track('exit_popup_shown'); });
+  mObs.observe(modal, { attributes: true, attributeFilter: ['class'] });
+  const qr = $('#quizRes'); new MutationObserver(() => { if (qr.classList.contains('on')) { const h = qr.querySelector('h3'); track('quiz_complete', { result: h ? h.textContent : '' }); } }).observe(qr, { attributes: true, attributeFilter: ['class'] });
+  $$('#checklist input').forEach(b => b.addEventListener('change', () => { if (b.checked) track('checklist_tick', { item: b.dataset.c }); }));
+  ['doors', 'bridal', 'skin', 'academy', 'learn', 'events', 'portfolio', 'transform', 'reels', 'reviews', 'story', 'contact'].forEach(id => {
+    const el = $('#' + id); if (!el) return;
+    let tmr = null; const io = new IntersectionObserver(es => es.forEach(en => {
+      if (en.isIntersecting) { tmr = setTimeout(() => { track('section_view', { section: id }); io.disconnect(); }, 1500); } else clearTimeout(tmr);
+    }), { threshold: 0.2 }); io.observe(el);
+  });
+
   /* ---------------- refresh after assets ---------------- */
   addEventListener('load', () => { ScrollTrigger.refresh(); layoutNavi(); });
   setTimeout(() => { ScrollTrigger.refresh(); layoutNavi(); }, 2500);
